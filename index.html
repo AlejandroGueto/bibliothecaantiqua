@@ -2,10 +2,47 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
+    <script>
+    // Mantiene la actividad en memoria si el navegador bloquea el almacenamiento.
+    const datosLocales = (() => {
+        const temporal = new Map();
+        let avisado = false;
+        function avisar() {
+            if (avisado) return;
+            avisado = true;
+            const mostrar = () => {
+                const aviso = document.createElement('div');
+                aviso.setAttribute('role','status');
+                aviso.textContent = 'El navegador ha bloqueado el guardado. Los cambios solo se conservarán en esta página.';
+                aviso.style.cssText = 'position:fixed;inset:auto 1rem 1rem;z-index:99999;background:#172033;color:white;font:1rem/1.45 system-ui;padding:.8rem;border-radius:.5rem;pointer-events:none';
+                document.body.append(aviso);
+                setTimeout(() => aviso.remove(), 7500);
+            };
+            if (document.body) mostrar();
+            else document.addEventListener('DOMContentLoaded', mostrar, {once:true});
+        }
+        return {
+            getItem(key) {
+                if (temporal.has(key)) return temporal.get(key);
+                try { return window.localStorage.getItem(key); }
+                catch { avisar(); return null; }
+            },
+            setItem(key, value) {
+                try { window.localStorage.setItem(key, value); temporal.delete(key); }
+                catch { temporal.set(key, String(value)); avisar(); }
+            },
+            removeItem(key) {
+                try { window.localStorage.removeItem(key); temporal.delete(key); }
+                catch { temporal.set(key, null); avisar(); }
+            }
+        };
+    })();
+    </script>
+
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Bibliotheca Antiqua PRO</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600&family=Noto+Serif:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
     
     <style>
@@ -88,10 +125,44 @@
         .toast { background: rgba(0,0,0,0.85); color: #fff; padding: 12px 24px; border-radius: 8px; margin-top: 10px; opacity: 0; transition: opacity 0.3s; font-family: 'Cinzel', serif; font-size: 0.9rem; text-align: center; border: 1px solid var(--accent-gold); box-shadow: 0 4px 12px rgba(0,0,0,0.5); }
         .toast.show { opacity: 1; }
     </style>
+    <style>
+        :is(a[href],button,input,textarea,select,summary,[tabindex],[role="button"]):focus-visible {
+            outline: 3px solid #0e7490 !important;
+            outline-offset: 3px;
+            box-shadow: 0 0 0 3px #fff !important;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: .01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: .01ms !important;
+                scroll-behavior: auto !important;
+            }
+        }
+    
+        #catalogo-cerrar, #sidebar-right:not(.open) { display: none; }
+        body, #main-canvas { height: 100dvh; }
+        #reading-area { min-height: 0; }
+        #main-canvas > header { height: auto; min-height: 3.5rem; flex-wrap: wrap; gap: .4rem; padding-block: .4rem; }
+        #main-canvas > header > div { max-width: 100%; }
+        #main-canvas > header > div:last-child { overflow-x: auto; }
+        @media (max-width:760px) {
+            #sidebar-left { position: fixed; inset: 0 auto 0 0; width: min(94vw, 22rem); min-width: 0; }
+            #catalogo-cerrar { display: block; }
+            #sidebar-left.collapsed { display: none; }
+            #reading-area { flex-direction: column; }
+            #pane-original, #pane-original.half, #pane-translation { width: 100%; max-width: 100%; min-height: 0; padding: 1.1rem; text-align: left; }
+            #pane-translation { border-top: 1px solid var(--border-color); }
+            #loading-state { padding: 1rem; text-align: center; }
+            #main-canvas > header { padding-inline: .5rem; }
+            #reader-tools { margin-left: 0; }
+        }
+    </style>
 </head>
 <body>
 
     <aside id="sidebar-left">
+        <button id="catalogo-cerrar" type="button" class="p-3 text-left" onclick="toggleSidebarLeft()">← Volver a la lectura</button>
         <div class="p-4 border-b border-[#333] flex items-center gap-3 bg-[#111] shrink-0">
             <div class="w-8 h-8 bg-[#991B1B] rounded flex items-center justify-center font-cinzel font-bold text-white shadow shrink-0">ER</div>
             <h1 class="font-cinzel text-lg font-bold tracking-widest text-white whitespace-nowrap overflow-hidden">Bibliotheca Antiqua</h1>
@@ -119,7 +190,7 @@
     <main id="main-canvas">
         <header class="h-14 border-b border-[#333] bg-[#111] flex items-center justify-between px-4 shrink-0 shadow-md z-10 w-full">
             <div class="flex items-center gap-3 overflow-hidden">
-                <button onclick="toggleSidebarLeft()" class="text-gray-400 hover:text-white p-1 rounded hover:bg-[#333] transition shrink-0"><i data-lucide="library" class="w-5 h-5"></i></button>
+                <button id="catalogo-activar" aria-label="Mostrar u ocultar el catálogo" aria-controls="sidebar-left" aria-expanded="true" onclick="toggleSidebarLeft()" class="text-gray-400 hover:text-white p-1 rounded hover:bg-[#333] transition shrink-0"><i data-lucide="library" class="w-5 h-5"></i></button>
                 <div id="current-meta" class="font-cinzel text-sm text-gray-300 tracking-wide truncate whitespace-nowrap">Esperando papiro...</div>
             </div>
 
@@ -163,7 +234,7 @@
                     <i data-lucide="book-marked" class="absolute inset-0 m-auto w-10 h-10 text-gray-600"></i>
                 </div>
                 <h2 class="font-cinzel text-2xl text-gray-300 uppercase tracking-widest mb-2">Bibliotheca Antiqua</h2>
-                <p class="font-serif text-gray-500 italic text-sm">Elige un volumen del catálogo lateral o inyecta tu propia traducción.</p>
+                <p class="font-serif text-gray-500 italic text-sm">Abre el catálogo para elegir un volumen o añade tu propia traducción.</p>
             </div>
             
             <div id="fetching-state" class="hidden absolute inset-0 flex flex-col items-center justify-center bg-[#0f0f0f]/95 backdrop-blur z-20">
@@ -199,31 +270,35 @@
         <div class="bg-[#171717] border border-[#333] w-full max-w-2xl rounded-lg shadow-2xl flex flex-col overflow-hidden max-h-[90vh]">
             <div class="p-4 bg-[#111] border-b border-[#333] flex justify-between items-center">
                 <h3 class="font-cinzel text-[#D4AF37] font-bold uppercase tracking-widest text-sm">Inyector de Texto Local</h3>
-                <button onclick="closeManualInputModal()" class="text-gray-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+                <button aria-label="Cerrar formulario" onclick="closeManualInputModal()" class="text-gray-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
             </div>
             <div class="p-6 space-y-4 overflow-y-auto flex-1">
                 <div id="manual-target-indicator" class="text-xs font-cinzel text-[#D4AF37] bg-[#222] p-2 rounded border border-[#333] hidden"></div>
                 <div>
-                    <label class="block font-cinzel text-xs text-gray-400 uppercase tracking-wider mb-2">Texto Original (Latín o Griego)</label>
+                    <label for="manual-original-input" class="block font-cinzel text-xs text-gray-400 uppercase tracking-wider mb-2">Texto Original (Latín o Griego)</label>
                     <textarea id="manual-original-input" rows="6" placeholder="Pega el texto clásico original aquí..." class="w-full bg-[#101010] border border-[#333] rounded p-3 text-gray-200 focus:outline-none focus:border-[#D4AF37] font-serif leading-relaxed"></textarea>
                 </div>
                 <div>
-                    <label class="block font-cinzel text-xs text-gray-400 uppercase tracking-wider mb-2">Traducción al Español de Reemplazo</label>
+                    <label for="manual-translation-input" class="block font-cinzel text-xs text-gray-400 uppercase tracking-wider mb-2">Traducción al Español de Reemplazo</label>
                     <textarea id="manual-translation-input" rows="5" placeholder="Pega tu traducción mejorada aquí..." class="w-full bg-[#101010] border border-[#333] rounded p-3 text-gray-200 focus:outline-none focus:border-[#D4AF37] font-serif leading-relaxed"></textarea>
                 </div>
                 <div class="flex gap-4">
                     <div class="flex-1">
-                        <label class="block font-cinzel text-xs text-gray-400 uppercase tracking-wider mb-2">Idioma</label>
+                        <label for="manual-lang" class="block font-cinzel text-xs text-gray-400 uppercase tracking-wider mb-2">Idioma</label>
                         <select id="manual-lang" class="w-full bg-[#101010] border border-[#333] rounded p-2 text-gray-300 focus:outline-none focus:border-[#D4AF37]">
                             <option value="la">Latín (la)</option>
                             <option value="grc">Griego Antiguo (grc)</option>
                         </select>
                     </div>
                     <div class="flex-1">
-                        <label class="block font-cinzel text-xs text-gray-400 uppercase tracking-wider mb-2">Metadatos / Fragmento</label>
+                        <label for="manual-meta" class="block font-cinzel text-xs text-gray-400 uppercase tracking-wider mb-2">Metadatos / Fragmento</label>
                         <input type="text" id="manual-meta" placeholder="Ej: Cicerón, Catilina I, 1-2" class="w-full bg-[#101010] border border-[#333] rounded p-2 text-gray-300 focus:outline-none focus:border-[#D4AF37] font-serif">
                     </div>
                 </div>
+            <label id="manual-save-option" class="hidden text-sm text-gray-300">
+                    <input type="checkbox" id="manual-save-permanent">
+                    Usar este texto para el pasaje seleccionado en este navegador
+                </label>
             </div>
             <div class="p-4 bg-[#111] border-t border-[#333] flex justify-end gap-3 shadow-inner">
                 <button onclick="closeManualInputModal()" class="px-4 py-2 border border-[#444] rounded text-gray-400 text-xs font-cinzel uppercase tracking-wider hover:bg-[#222] transition">Cancelar</button>
@@ -490,9 +565,9 @@
         window.onload = function() {
             renderNestedCatalog('latin');
             renderNestedCatalog('greek');
-            lucide.createIcons(); 
+            window.lucide?.createIcons(); 
             
-            if (speechSynthesis.onvoiceschanged !== undefined) {
+            if (window.speechSynthesis && "onvoiceschanged" in window.speechSynthesis) {
                 speechSynthesis.onvoiceschanged = () => { STATE.audio.synth.getVoices(); };
             }
         };
@@ -508,7 +583,26 @@
 
         function toggleAccordion(btn) { btn.parentElement.classList.toggle('open'); }
         function toggleSubAccordion(btn) { btn.parentElement.classList.toggle('open'); }
-        function toggleSidebarLeft() { document.getElementById('sidebar-left').classList.toggle('collapsed'); }
+        const movil = matchMedia('(max-width: 760px)');
+        function ocultarCatalogo(oculto) {
+            const panel = document.getElementById('sidebar-left');
+            panel.classList.toggle('collapsed', oculto);
+            panel.inert = oculto;
+            document.getElementById('catalogo-activar').setAttribute('aria-expanded', String(!oculto));
+        }
+        function toggleSidebarLeft() {
+            const oculto = !document.getElementById('sidebar-left').classList.contains('collapsed');
+            ocultarCatalogo(oculto);
+            if (movil.matches) document.getElementById(oculto ? 'catalogo-activar' : 'catalogo-cerrar').focus();
+        }
+        ocultarCatalogo(movil.matches);
+        movil.addEventListener?.('change', () => ocultarCatalogo(movil.matches));
+        document.addEventListener('keydown', event => {
+            if (event.key !== 'Escape') return;
+            if (!document.getElementById('manual-modal').classList.contains('hidden')) closeManualInputModal();
+            else if (document.getElementById('sidebar-right').classList.contains('open')) closeRightPanel();
+            else if (movil.matches) ocultarCatalogo(true);
+        });
 
         // RECONSTRUCCIÓN BLINDADA CON BUECLES ESTÁTICOS (Cero errores de escape en Markdown)
         function renderNestedCatalog(lang) {
@@ -584,11 +678,37 @@
             } else {
                 ind.classList.add('hidden');
             }
+            document.getElementById('manual-save-option').classList.toggle('hidden', !STATE.retryParams);
+            document.getElementById('manual-save-permanent').checked = false;
+            document.getElementById('manual-lang').value = STATE.lang;
             document.getElementById('manual-modal').classList.remove('hidden');
+        document.getElementById('manual-original-input').focus();
         }
 
         function closeManualInputModal() {
             document.getElementById('manual-modal').classList.add('hidden');
+        }
+
+        // El lector admite texto y formato tipográfico, sin controles ni contenido activo.
+        function formatoTexto(texto) {
+            const nodo = document.createElement('span');
+            nodo.textContent = texto;
+            return nodo.innerHTML.replace(/\r?\n/g, '<br>');
+        }
+        function extraerLectura(html) {
+            const plantilla = document.createElement('template');
+            plantilla.innerHTML = html;
+            plantilla.content.querySelectorAll('script,style,iframe,object,embed,form,svg,math,noscript,template').forEach(n => n.remove());
+            const etiquetas = new Set('p span br div b i strong em h1 h2 h3 h4 h5 h6 blockquote ol ul li sup sub small hr table tbody tr th td thead tfoot pre cite q'.split(' '));
+            for (const n of Array.from(plantilla.content.querySelectorAll('*')).reverse()) {
+                if (!etiquetas.has(n.localName)) n.replaceWith(...n.childNodes);
+                else for (const atributo of n.getAttributeNames()) n.removeAttribute(atributo);
+            }
+            return plantilla.innerHTML;
+        }
+        function mostrarTraduccion() {
+            document.getElementById('trans-loading').classList.add('hidden');
+            document.getElementById('trans-content').classList.remove('hidden');
         }
 
         function injectManualText() {
@@ -607,29 +727,33 @@
             closeRightPanel();
             closeManualInputModal();
 
-            var parsedOriginal = originalText.replace(/\n/g, '<br>');
-            var parsedTranslation = translationText ? translationText.replace(/\n/g, '<br>') : "<p class='opacity-40 italic text-gray-500 text-xs'>Traducción libre ausente.</p>";
+            var parsedOriginal = formatoTexto(originalText);
+            var parsedTranslation = translationText ? formatoTexto(translationText) : "<p class='opacity-40 italic text-gray-500 text-xs'>Traducción libre ausente.</p>";
 
             if (savePermanent && STATE.retryParams) {
                 var localKey = "override-" + STATE.retryParams.langCat + "-" + STATE.retryParams.aIndex + "-" + STATE.retryParams.wIndex + "-" + STATE.retryParams.bIndex;
                 var overrideData = { original: parsedOriginal, translation: parsedTranslation, meta: metaInfo, lang: selectedLang };
-                localStorage.setItem(localKey, JSON.stringify(overrideData));
+                datosLocales.setItem(localKey, JSON.stringify(overrideData));
             }
 
             STATE.lang = selectedLang;
             setFetchState('fetching', 'Procesando interactividad local...');
             
-            document.getElementById('current-meta').innerHTML = '<span class="text-[#D4AF37]">' + metaInfo + '</span>';
+            document.getElementById('current-meta').innerHTML = '<span class="text-[#D4AF37]">' + formatoTexto(metaInfo) + '</span>';
             document.getElementById('reader-tools').classList.remove('hidden');
 
             document.getElementById('pane-original').innerHTML = parsedOriginal;
             document.getElementById('trans-text-body').innerHTML = parsedTranslation;
 
+            const taskId = ++STATE.currentTaskId;
+            STATE.textoLocal = true;
+            if (STATE.bilingual) mostrarTraduccion();
             setTimeout(async function() {
-                STATE.currentTaskId++;
+                if (STATE.currentTaskId !== taskId) return;
                 await tokenizeSafeDOMAsync(document.getElementById('pane-original'), STATE.currentTaskId);
+                if (STATE.currentTaskId !== taskId) return;
                 setFetchState('done');
-                lucide.createIcons();
+                window.lucide?.createIcons();
             }, 50);
         }
 
@@ -694,7 +818,15 @@
             }
         }
 
+        function retryLoad() {
+            if (!STATE.retryParams) return;
+            const {langCat, aIndex, wIndex, bIndex} = STATE.retryParams;
+            return loadText(langCat, aIndex, wIndex, bIndex);
+        }
+
         async function loadText(langCat, aIndex, wIndex, bIndex) {
+            if (movil.matches) ocultarCatalogo(true);
+            STATE.textoLocal = false;
             var taskId = ++STATE.currentTaskId; 
             stopAudio();
             closeRightPanel();
@@ -719,17 +851,23 @@
             }
 
             var localKey = "override-" + langCat + "-" + aIndex + "-" + wIndex + "-" + bIndex;
-            var localSaved = localStorage.getItem(localKey);
+            var localSaved = datosLocales.getItem(localKey);
             var activeDataset = null;
 
-            if (CORPUS_PROPIO[book.path]) {
-                activeDataset = CORPUS_PROPIO[book.path];
-            } else if (localSaved) {
-                activeDataset = JSON.parse(localSaved);
+            if (localSaved) {
+                try {
+                    const texto = JSON.parse(localSaved);
+                    if (typeof texto?.original === 'string' && typeof texto.translation === 'string') {
+                        activeDataset = {original: extraerLectura(texto.original), translation: extraerLectura(texto.translation), meta: texto.meta || 'Copia local'};
+                        if (['grc','gr','la','lat'].includes(texto.lang)) STATE.lang = texto.lang;
+                    }
+                } catch { /* Una copia dañada no debe bloquear el catálogo. */ }
             }
+            if (!activeDataset) activeDataset = CORPUS_PROPIO[book.path];
+            STATE.textoLocal = Boolean(activeDataset);
 
             if (activeDataset) {
-                document.getElementById('current-meta').innerHTML = '<span class="text-[#D4AF37]">' + author.authorEs + '</span> <span class="mx-2 opacity-50">/</span> ' + work.baseTitle + ' - ' + book.title + ' (Corpus Propio)';
+                document.getElementById('current-meta').innerHTML = '<span class="text-[#D4AF37]">' + STATE.authorEs + '</span> <span class="mx-2 opacity-50">/</span> ' + work.baseTitle + ' - ' + book.title + (activeDataset.meta ? ' · ' + formatoTexto(activeDataset.meta) : '');
                 document.getElementById('reader-tools').classList.remove('hidden');
                 document.getElementById('pane-original').innerHTML = activeDataset.original;
                 document.getElementById('trans-text-body').innerHTML = activeDataset.translation;
@@ -739,7 +877,7 @@
                     await tokenizeSafeDOMAsync(document.getElementById('pane-original'), taskId);
                     if (STATE.currentTaskId === taskId) {
                         setFetchState('done');
-                        lucide.createIcons();
+                        window.lucide?.createIcons();
                         if (STATE.bilingual) {
                             document.getElementById('trans-loading').classList.add('hidden');
                             document.getElementById('trans-content').classList.remove('hidden');
@@ -749,7 +887,7 @@
                 return;
             }
             
-            document.getElementById('current-meta').innerHTML = '<span class="text-[#D4AF37]">' + author.authorEs + '</span> <span class="mx-2 opacity-50">/</span> ' + work.baseTitle + ' - ' + book.title;
+            document.getElementById('current-meta').innerHTML = '<span class="text-[#D4AF37]">' + STATE.authorEs + '</span> <span class="mx-2 opacity-50">/</span> ' + work.baseTitle + ' - ' + book.title;
             document.getElementById('reader-tools').classList.remove('hidden');
 
             try {
@@ -788,14 +926,14 @@
                     a.style.cursor = 'default';
                 });
 
-                document.getElementById('pane-original').innerHTML = contentNode.innerHTML;
+                document.getElementById('pane-original').innerHTML = extraerLectura(contentNode.innerHTML);
                 
                 setTimeout(async function() {
                     if (STATE.currentTaskId !== taskId) return;
                     await tokenizeSafeDOMAsync(document.getElementById('pane-original'), taskId);
                     if (STATE.currentTaskId === taskId) {
                         setFetchState('done');
-                        lucide.createIcons();
+                        window.lucide?.createIcons();
                         if (STATE.bilingual) executeTranslationFetch();
                     }
                 }, 50);
@@ -817,6 +955,7 @@
                 if (STATE.currentTaskId !== taskId) return; 
                 await new Promise(function(resolve) { setTimeout(resolve, 5); });
                 
+                if (STATE.currentTaskId !== taskId) return;
                 var chunk = textNodes.slice(i, i + CHUNK_SIZE);
                 chunk.forEach(function(node) {
                     var text = node.nodeValue;
@@ -843,8 +982,9 @@
         }
 
         async function executeTranslationFetch() {
-            if (!STATE.work) return;
-            if (CORPUS_PROPIO[STATE.work.path]) return;
+            if (STATE.textoLocal) return mostrarTraduccion();
+            if (!STATE.work) return showTransError();
+            const taskId = STATE.currentTaskId;
 
             try {
                 var htmlContent = null;
@@ -852,6 +992,7 @@
                     htmlContent = await fetchWikisourceAPI('es', STATE.work.esPath);
                 }
 
+                if (STATE.currentTaskId !== taskId) return;
                 var cleanWork = STATE.currentWorkStr.replace(/\s*\(.*?\)\s*/g, '').trim();
                 
                 if (!htmlContent) {
@@ -859,6 +1000,7 @@
                     var searchUrl = "https://es.wikisource.org/w/api.php?action=query&list=search&srsearch=" + encodeURIComponent(searchQ) + "&utf8=&format=json&origin=*";
                     var sRes = await fetch(searchUrl);
                     var sData = await sRes.json();
+                    if (STATE.currentTaskId !== taskId) return;
                     if (sData.query && sData.query.search && sData.query.search.length > 0) {
                         var bestHits = sData.query.search.filter(function(r) {
                             var titleLower = r.title.toLowerCase();
@@ -885,11 +1027,13 @@
                     a.style.cursor = 'default';
                 });
 
+                if (STATE.currentTaskId !== taskId) return;
                 document.getElementById('trans-content').classList.remove('hidden');
                 document.getElementById('trans-loading').classList.add('hidden');
-                document.getElementById('trans-text-body').innerHTML = contentNode.innerHTML;
+                document.getElementById('trans-text-body').innerHTML = extraerLectura(contentNode.innerHTML);
                 
             } catch(e) { 
+                if (STATE.currentTaskId !== taskId) return;
                 showTransError(); 
             }
         }
@@ -919,7 +1063,7 @@
             document.getElementById('trans-loading').classList.add('hidden');
             document.getElementById('trans-text-body').innerHTML = '<div class="flex flex-col items-center justify-center h-full text-center opacity-40 mt-20"><p class="font-serif text-xs max-w-xs mx-auto italic text-gray-500">Traducción libre no indexada para este fragmento.</p></div>';
             document.getElementById('trans-content').classList.remove('hidden');
-            lucide.createIcons();
+            window.lucide?.createIcons();
         }
 
         function predictMorphologyAI(word, lang) {
@@ -935,7 +1079,7 @@
                 if (word.endsWith('et')) return "Forma Verbal | <b>3ª persona del singular</b>. Presente de indicativo (2ª) o Futuro Imperfecto (3ª/4ª).";
                 if (word.endsWith('it')) return "Forma Verbal | <b>3ª persona del singular</b>. Presente o Perfecto de Indicativo activo.";
                 if (word.endsWith('ba')) return "Inflexión Verbal | Elemento temporal de Imperfecto de Indicativo.";
-                return "Morfología Contextual | Forma clasificada como radical regular léxico. Raíz deducida: <i>" + word + "</i>.";
+                return "No hay un análisis seguro a partir de la terminación. Consulta el diccionario y comprueba el contexto.";
             } else {
                 if (word.endsWith('ων')) return "Flexión Helénica | Forma nominal en caso <b>Genitivo Plural</b> (Todas las declinaciones).";
                 if (word.endsWith('οις')) return "Flexión Helénica | Sustantivo/Artículo/Adjetivo en caso <b>Dativo Plural</b> (2ª declinación).";
@@ -945,7 +1089,7 @@
                 if (word.endsWith('ου')) return "Flexión Helénica | Caso <b>Genitivo Singular</b> regular (1ª y 2ª declinación).";
                 if (word.endsWith('σι') || word.endsWith('σιν')) return "Inflexión Verbal/Nominal | Posible 3ª persona plural activa o Dativo Plural de la 3ª declinación.";
                 if (word.endsWith('ει') || word.endsWith('ειν')) return "Forma Verbal | Desinencia regular de 3ª persona del singular o morfema de Infinitivo Activo.";
-                return "Morfología Helénica | Análisis predictivo contextual. Raíz regular inferida: <i>" + word + "</i>.";
+                return "No hay un análisis seguro a partir de la terminación. Consulta el diccionario y comprueba el contexto.";
             }
         }
 
@@ -958,7 +1102,7 @@
             document.getElementById('ora-intro').classList.add('hidden');
             document.getElementById('ora-loading').classList.remove('hidden');
             document.getElementById('ora-result').classList.add('hidden');
-            document.getElementById('ora-error').classList.add('hidden');
+            const taskId = STATE.currentTaskId;
             document.getElementById('ora-enclitic-alert').classList.add('hidden');
 
             var cleanWord = rawWord.toLowerCase().replace(/[.,;:"'«»()\[\]{}\-—!?;·]/g, '').trim();
@@ -984,6 +1128,7 @@
                 if (!res.ok) throw new Error("API Offline");
                 var data = await res.json();
                 
+                if (taskId !== STATE.currentTaskId || element !== STATE.lastClickedWord) return;
                 var lemmaStr = "Forma ignota";
                 var morphHtml = "";
                 var found = false;
@@ -1032,7 +1177,7 @@
                         var uniqueKey = stem + "-" + term + "-" + pofs + "-" + case_ + "-" + num;
                         if(!uniqueMorphs.has(uniqueKey)) {
                             uniqueMorphs.add(uniqueKey);
-                            htmlParts.push('<div class="mb-3 border-b border-[#333] pb-2"><span class="text-gray-500">' + stem + '<strong class="text-[#D4AF37]">' + term + '</strong></span><p class="text-xs text-gray-400 uppercase mt-1">' + pofs + ' ' + case_ + ' ' + num + '</p></div>');
+                            htmlParts.push('<div class="mb-3 border-b border-[#333] pb-2"><span class="text-gray-500">' + formatoTexto(stem) + '<strong class="text-[#D4AF37]">' + formatoTexto(term) + '</strong></span><p class="text-xs text-gray-400 uppercase mt-1">' + formatoTexto(pofs) + ' ' + formatoTexto(case_) + ' ' + formatoTexto(num) + '</p></div>');
                         }
                     });
                 });
@@ -1048,9 +1193,10 @@
                 document.getElementById('ora-result').classList.remove('hidden');
 
             } catch (error) {
+                if (taskId !== STATE.currentTaskId || element !== STATE.lastClickedWord) return;
                 var aiHypothesis = predictMorphologyAI(stripped, STATE.lang);
                 document.getElementById('ora-lemma').innerText = stripped;
-                document.getElementById('ora-morph').innerHTML = '<div class="p-3 bg-[#1A1A1A] rounded text-gray-300 text-sm border border-[#333] shadow-inner"><p class="text-[9px] text-[#D4AF37] font-cinzel font-bold mb-1.5 uppercase tracking-widest flex items-center gap-1"><i data-lucide="sparkles" class="w-3 h-3"></i> Análisis Predictivo Co-Piloto IA</p><p class="font-serif text-xs leading-relaxed text-gray-300">' + aiHypothesis + '</p></div>';
+                document.getElementById('ora-morph').innerHTML = '<div class="p-3 bg-[#1A1A1A] rounded text-gray-300 text-sm border border-[#333] shadow-inner"><p class="text-[9px] text-[#D4AF37] font-cinzel font-bold mb-1.5 uppercase tracking-widest flex items-center gap-1"><i data-lucide="sparkles" class="w-3 h-3"></i> Orientación por terminaciones</p><p class="font-serif text-xs leading-relaxed text-gray-300">' + aiHypothesis + '</p></div>';
 
                 if (encliticDetected) {
                     var alertEl = document.getElementById('ora-enclitic-alert');
@@ -1061,32 +1207,22 @@
                 setupExternalDictLinks(stripped, stripped, true);
                 document.getElementById('ora-loading').classList.add('hidden');
                 document.getElementById('ora-result').classList.remove('hidden');
-                lucide.createIcons();
+                window.lucide?.createIcons();
             }
         }
 
         function setupExternalDictLinks(lemma, fallbackWord, isError) {
             var btnLogeion = document.getElementById('btn-logeion');
             var btnPerseus = document.getElementById('btn-perseus');
-            var fallbackContainer = document.getElementById('fallback-links');
-            var targetWord = encodeURIComponent(lemma || fallbackWord);
-            
-            if (STATE.lang === 'grc') {
-                var url = "https://logeion.uchicago.edu/" + targetWord;
-                if (isError) {
-                    fallbackContainer.innerHTML = '<a href="' + url + '" target="_blank" class="block w-full py-3 bg-[#8B2323] text-white rounded text-xs font-cinzel font-bold text-center uppercase tracking-widest shadow hover:bg-[#6A1A1A] transition">Consultar Logeion</a>';
-                } else {
-                    btnLogeion.href = url; btnLogeion.classList.remove('hidden'); btnLogeion.classList.add('flex');
-                    btnPerseus.classList.add('hidden'); btnPerseus.classList.remove('flex');
-                }
-            } else {
-                var url = "https://www.perseus.tufts.edu/hopper/morph?l=" + targetWord + "&la=la";
-                if (isError) {
-                    fallbackContainer.innerHTML = '<a href="' + url + '" target="_blank" class="block w-full py-3 bg-[#1e3a8a] text-white rounded text-xs font-cinzel font-bold text-center uppercase tracking-widest shadow hover:bg-[#1e40af] transition">Consultar Perseus</a>';
-                } else {
-                    btnPerseus.href = url; btnPerseus.classList.remove('hidden'); btnPerseus.classList.add('flex');
-                    btnLogeion.classList.add('hidden'); btnLogeion.classList.remove('flex');
-                }
+            const targetWord = encodeURIComponent(lemma || fallbackWord);
+            const greek = STATE.lang === 'grc';
+            btnLogeion.href = 'https://logeion.uchicago.edu/' + targetWord;
+            btnPerseus.href = 'https://www.perseus.tufts.edu/hopper/morph?l=' + targetWord + '&la=la';
+            for (const button of [btnLogeion, btnPerseus]) {
+                const visible = (button === btnLogeion) === greek;
+                button.classList.toggle('hidden', !visible);
+                button.classList.toggle('flex', visible);
+                button.rel = 'noopener noreferrer';
             }
         }
 
@@ -1096,7 +1232,7 @@
             
             setTimeout(function() {
                 var tokens = document.querySelectorAll('#pane-original .word-token');
-                var counts = {};
+                var counts = Object.create(null);
                 
                 tokens.forEach(function(t) {
                     var word = t.dataset.original;
@@ -1107,7 +1243,7 @@
 
                 var sorted = Object.entries(counts).sort(function(a, b) { return b[1] - a[1]; }).slice(0, 50);
                 var html = sorted.map(function(item) { 
-                    return '<div class="flex justify-between items-center p-2 bg-[#1A1A1A] border border-[#333] rounded"><span class="font-greek text-gray-300">' + item[0] + '</span><span class="text-[#D4AF37] font-mono text-xs font-bold bg-[#121212] px-2 py-1 rounded">' + item[1] + '</span></div>'; 
+                    return '<div class="flex justify-between items-center p-2 bg-[#1A1A1A] border border-[#333] rounded"><span class="font-greek text-gray-300">' + formatoTexto(item[0]) + '</span><span class="text-[#D4AF37] font-mono text-xs font-bold bg-[#121212] px-2 py-1 rounded">' + item[1] + '</span></div>'; 
                 }).join('');
                 
                 document.getElementById('stats-loading').classList.add('hidden');
@@ -1117,7 +1253,7 @@
 
         function stopAudio() {
             STATE.audio.reading = false;
-            STATE.audio.synth.cancel();
+            STATE.audio.synth?.cancel();
             STATE.audio.chunks = [];
             STATE.audio.idx = 0;
             if(STATE.audio.utterance) STATE.audio.utterance.onend = null;
@@ -1135,6 +1271,7 @@
         }
 
         function toggleAudio() {
+            if (!STATE.audio.synth) return alert('Este navegador no dispone de lectura en voz alta.');
             if (STATE.audio.reading) return; 
 
             var tokens = Array.from(document.querySelectorAll('#pane-original .word-token'));
